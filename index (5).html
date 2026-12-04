@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCGI Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<style>
+  /* Brand fonts. Wensley and Gotham are licensed fonts, so put your own
+     font files in a "fonts" folder next to this page (see the names below).
+     Until then, the browser falls back to similar free fonts. */
+  @font-face {
+    font-family: "Wensley";
+    font-weight: 700;
+    src: local("Wensley Bold"), local("Wensley-Bold"),
+         url("fonts/Wensley-Bold.woff2") format("woff2"),
+         url("fonts/Wensley-Bold.otf") format("opentype");
+  }
+  @font-face {
+    font-family: "Gotham";
+    font-weight: 700;
+    src: local("Gotham Bold"), local("Gotham-Bold"),
+         url("fonts/Gotham-Bold.woff2") format("woff2"),
+         url("fonts/Gotham-Bold.otf") format("opentype");
+  }
+  :root {
+    --stage: #10151f;
+    --panel: #1a2130;
+    --line: #2a3347;
+    --text: #e8ecf3;
+    --muted: #8d98ad;
+    --tally: #e5384b;
+    --display: "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+    --body: "IBM Plex Sans", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--stage);
+    color: var(--text);
+    font: 400 16px/1.55 var(--body);
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 20px 48px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  h1 {
+    margin: 0; display: flex; align-items: baseline; gap: .28em;
+    font-size: clamp(30px, 5vw, 48px); line-height: 1.05;
+  }
+  .brand-mcgi, .brand-live {
+    font-weight: 700;
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+  }
+  .brand-mcgi {
+    font-family: "Wensley", "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+    background-image: linear-gradient(180deg, #4aa8ff 0%, #0a2f9e 100%);
+    letter-spacing: .02em;
+  }
+  .brand-live {
+    font-family: "Gotham", "Montserrat", system-ui, sans-serif;
+    background-image: linear-gradient(180deg, #ffd23f 0%, #ff7a00 100%);
+  }
+
+  /* The tally light: the one memorable element */
+  .tally {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 8px 16px 8px 12px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--line);
+    font: 600 18px/1 var(--display); letter-spacing: .06em; color: var(--muted);
+    white-space: nowrap;
+  }
+  .tally .lamp {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #3a4358; box-shadow: inset 0 0 0 2px #2a3347;
+    transition: background .2s, box-shadow .2s;
+  }
+  .tally[data-state="live"] { color: var(--text); border-color: #5a2630; }
+  .tally[data-state="live"] .lamp {
+    background: var(--tally);
+    box-shadow: 0 0 0 4px rgba(229,56,75,.22), 0 0 18px 4px rgba(229,56,75,.55);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  .tally[data-state="connecting"] .lamp { background: #d9a441; box-shadow: 0 0 10px 2px rgba(217,164,65,.4); }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(229,56,75,.1), 0 0 26px 8px rgba(229,56,75,.7); } }
+
+  .player {
+    position: relative; aspect-ratio: 16 / 9; width: 100%;
+    background: #000; border-radius: 6px; overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  video { width: 100%; height: 100%; display: block; background: #000; }
+
+  .offline {
+    position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
+    gap: 6px; padding: 24px; background: var(--panel);
+  }
+  .offline[hidden] { display: none; }
+  .offline strong { font: 600 clamp(22px, 3.5vw, 32px)/1.2 var(--display); }
+  .offline span { color: var(--muted); max-width: 44ch; margin: 0 auto; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  button {
+    font: 500 15px/1 var(--body); color: var(--text);
+    background: var(--panel); border: 1px solid var(--line);
+    padding: 11px 16px; border-radius: 6px; cursor: pointer;
+  }
+  button:hover { border-color: #46526d; }
+  button:focus-visible { outline: 2px solid #7fa8ff; outline-offset: 2px; }
+  button[hidden] { display: none; }
+
+  .about { margin-top: 28px; max-width: 70ch; color: var(--muted); }
+  .about p { margin: 0 0 10px; }
+  .about p:first-child { color: var(--text); }
+
+  @media (prefers-reduced-motion: reduce) { .tally[data-state="live"] .lamp { animation: none; } }
+
+  [hidden] { display: none !important; }
+
+  /* sign up / log in */
+  #auth { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
+  .auth-card { width: 100%; max-width: 400px; }
+  .auth-card h1 { font-size: clamp(44px, 12vw, 64px); margin-bottom: 6px; }
+  .auth-card > p { color: var(--muted); margin: 0 0 22px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; background: #141a27; border: 1px solid var(--line); border-radius: 8px; padding: 4px; margin-bottom: 18px; }
+  .tabs button { border: 0; background: transparent; padding: 10px; }
+  .tabs button[aria-selected="true"] { background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
+  .auth-card label { display: block; font-weight: 500; margin: 14px 0 6px; }
+  .auth-card input { width: 100%; font: inherit; color: var(--text); background: #141a27; border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+  .auth-card input::placeholder { color: #5f6b82; }
+  .auth-card input:focus-visible { outline: 2px solid #7fa8ff; outline-offset: 2px; }
+  .auth-error { color: #ff8c99; min-height: 1.4em; margin: 14px 0 0; }
+  .auth-card .primary { width: 100%; margin-top: 6px; padding: 13px; font-size: 17px; background: #1f5fe0; border-color: #1f5fe0; color: #fff; }
+  .auth-card .primary:hover { background: #2a6cf0; }
+  .head-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .who { color: var(--muted); font-size: 14px; }
+  .linkbtn { display: block; background: none; border: 0; padding: 0; margin-top: 14px; color: var(--muted); text-decoration: underline; font-size: 14px; cursor: pointer; }
+  .linkbtn:hover { color: var(--text); border: 0; }
+  .auth-ok { color: #7be0a0; margin: 14px 0 0; }
+  .auth-note { color: var(--muted); margin: 0; }
+</style>
+</head>
+<body>
+<div id="auth">
+  <div class="auth-card">
+    <h1 aria-label="MCGI Live"><span class="brand-mcgi">MCGI</span><span class="brand-live">Live</span></h1>
+    <p>Log in to watch the broadcast. New here? Sign up first.</p>
+    <div class="tabs" id="tabs" role="tablist">
+      <button type="button" role="tab" id="tabLogin" aria-selected="true">Log in</button>
+      <button type="button" role="tab" id="tabSignup" aria-selected="false">Sign up</button>
+    </div>
+    <form id="authForm" novalidate>
+      <label for="fEmail">Email</label>
+      <input id="fEmail" type="email" autocomplete="email" placeholder="you@example.com">
+      <label for="fPass">Password</label>
+      <input id="fPass" type="password" autocomplete="current-password" placeholder="At least 8 characters">
+      <button type="button" class="linkbtn" id="forgotLink">Forgot password?</button>
+      <p class="auth-ok" id="authOk" role="status" hidden></p>
+      <p class="auth-error" id="authError" role="alert"></p>
+      <button type="submit" class="primary" id="authSubmit">Log in</button>
+    </form>
+
+    <form id="resetForm" novalidate hidden>
+      <p class="auth-note" id="resetNote">Enter the email you signed up with. We’ll email you a 6-digit code.</p>
+      <label for="rEmail">Email</label>
+      <input id="rEmail" type="email" autocomplete="email" placeholder="you@gmail.com">
+      <div id="resetStep2" hidden>
+        <label for="rCode">6-digit code</label>
+        <input id="rCode" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456">
+        <label for="rPass">New password</label>
+        <input id="rPass" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+      </div>
+      <p class="auth-error" id="resetError" role="alert"></p>
+      <button type="submit" class="primary" id="resetSubmit">Send code</button>
+      <button type="button" class="linkbtn" id="resendBtn" hidden>Send a new code</button>
+      <button type="button" class="linkbtn" id="backBtn">Back to log in</button>
+    </form>
+  </div>
+</div>
+
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+/* ---------- email settings for the 6-digit reset code (see the setup steps) ---------- */
+const EMAILJS = {
+  publicKey: "uBEP3Sw1q9ff5JOpL",   // EmailJS > Account > General > Public Key
+  serviceId: "service_k1bzw9f",   // EmailJS > Email Services > your Gmail service ID
+  templateId: "template_vuootmy"   // EmailJS > Email Templates > your template ID
+};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+function cyrb53(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
+}
+async function hashPassword(pw, salt) {
+  if (window.crypto && crypto.subtle) {
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: enc.encode(salt), iterations: 150000, hash: "SHA-256" }, key, 256);
+    return toHex(bits);
+  }
+  return "f" + cyrb53(salt + pw);
+}
+
+
+/* After a successful sign up or log in, send the viewer straight to the main page. */
+function enter(email) {
+  store.set("mcgi_session", email);
+  location.replace("watch.html");
+}
+
+let authMode = "login";
+function setMode(m) {
+  authMode = m;
+  $("tabLogin").setAttribute("aria-selected", m === "login");
+  $("tabSignup").setAttribute("aria-selected", m === "signup");
+  $("authSubmit").textContent = m === "login" ? "Log in" : "Create account";
+  $("fPass").autocomplete = m === "login" ? "current-password" : "new-password";
+  $("forgotLink").hidden = m !== "login";
+  $("authOk").hidden = true;
+  $("authError").textContent = "";
+}
+$("tabLogin").onclick = () => setMode("login");
+$("tabSignup").onclick = () => setMode("signup");
+
+$("authForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = (t) => { $("authError").textContent = t; };
+  const email = $("fEmail").value.trim().toLowerCase();
+  const pw = $("fPass").value;
+  err("");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err("Enter a valid email address.");
+  if (!pw) return err("Enter your password.");
+  const users = store.get("mcgi_users", {});
+  const btn = $("authSubmit"); btn.disabled = true;
+  try {
+    if (authMode === "signup") {
+      if (users[email]) return err("This email already has an account. Use Log in instead.");
+      if (pw.length < 8) return err("Use a password with at least 8 characters.");
+      const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+      users[email] = { salt, hash: await hashPassword(pw, salt) };
+      if (!store.set("mcgi_users", users)) return err("Your browser blocked saving the account. Turn off private browsing and try again.");
+      enter(email);
+    } else {
+      const u = users[email];
+      if (!u || (await hashPassword(pw, u.salt)) !== u.hash) return err("Email or password is incorrect. If you’re new, use Sign up.");
+      enter(email);
+    }
+    $("fPass").value = "";
+  } finally { btn.disabled = false; }
+});
+
+
+/* ---------- forgot password: email a 6-digit code ---------- */
+const CODE_MINUTES = 10;
+function showReset(on) {
+  $("authForm").hidden = on;
+  $("tabs").hidden = on;
+  $("resetForm").hidden = !on;
+  $("resetError").textContent = "";
+  if (on) {
+    $("rEmail").value = $("fEmail").value.trim();
+    $("resetStep2").hidden = true;
+    $("resendBtn").hidden = true;
+    $("resetSubmit").textContent = "Send code";
+    $("resetNote").textContent = "Enter the email you signed up with. We’ll email you a 6-digit code.";
+    $("rEmail").readOnly = false;
+    $("rEmail").focus();
+  }
+}
+$("forgotLink").onclick = () => showReset(true);
+$("backBtn").onclick = () => showReset(false);
+
+async function sendCode(email) {
+  if (!EMAILJS.publicKey || !EMAILJS.serviceId || !EMAILJS.templateId) throw new Error("Password reset by email isn’t set up yet. Please contact the host.");
+  if (!window.emailjs) throw new Error("Couldn’t load the email service. Check your internet connection and try again.");
+  const prev = store.get("mcgi_reset", null);
+  if (prev && Date.now() - prev.sentAt < 60000) throw new Error("Please wait a minute before asking for another code.");
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+  const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+  try {
+    await emailjs.send(EMAILJS.serviceId, EMAILJS.templateId, { to_email: email, code: code, minutes: CODE_MINUTES }, { publicKey: EMAILJS.publicKey });
+  } catch (e) {
+    console.error("EmailJS error:", e);
+    const status = e && e.status, text = String((e && (e.text || e.message)) || "").trim();
+    let hint = "Check the email address and try again in a moment.";
+    if (/public key/i.test(text) || status === 401 || status === 403) hint = "The EmailJS Public Key or security settings were rejected.";
+    else if (/template/i.test(text) && /(not found|id)/i.test(text)) hint = "The EmailJS template wasn’t found. Check the Template ID.";
+    else if (/service/i.test(text) && /(not found|id)/i.test(text)) hint = "The EmailJS service wasn’t found. Check the Service ID.";
+    else if (/recipient|address is empty|to_email/i.test(text) || status === 422) hint = "The template has no recipient. In EmailJS, set the template’s To Email to {{to_email}} and Save.";
+    else if (status === 412) hint = "Gmail refused to send. Reconnect Gmail in EmailJS and allow sending email.";
+    else if (status === 429) hint = "Too many emails were sent. Wait a few minutes and try again.";
+    else if (!status) hint = "No answer from EmailJS. Check your internet connection, and turn off ad blockers for this page.";
+    throw new Error("The code couldn’t be sent. " + hint + (status || text ? " (EmailJS " + (status || "") + (text ? ": " + text : "") + ")" : ""));
+  }
+  store.set("mcgi_reset", { email, salt, hash: await hashPassword(code, salt), exp: Date.now() + CODE_MINUTES * 60000, tries: 0, sentAt: Date.now() });
+}
+function toStep2(email) {
+  $("resetStep2").hidden = false;
+  $("resendBtn").hidden = false;
+  $("rEmail").readOnly = true;
+  $("resetSubmit").textContent = "Reset password";
+  $("resetNote").textContent = "We sent a 6-digit code to " + email + ". It expires in " + CODE_MINUTES + " minutes. Check your Spam folder too.";
+  $("rCode").focus();
+}
+$("resendBtn").onclick = async () => {
+  const email = $("rEmail").value.trim().toLowerCase();
+  $("resetError").textContent = "";
+  try { await sendCode(email); $("resetNote").textContent = "A new code was sent to " + email + ". Only the newest code works."; }
+  catch (e) { $("resetError").textContent = e.message; }
+};
+$("resetForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = (t) => { $("resetError").textContent = t; };
+  err("");
+  const email = $("rEmail").value.trim().toLowerCase();
+  const users = store.get("mcgi_users", {});
+  const btn = $("resetSubmit"); btn.disabled = true;
+  try {
+    if ($("resetStep2").hidden) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err("Enter a valid email address.");
+      if (!users[email]) return err("No account with this email was found on this device. Use Sign up if you’re new.");
+      await sendCode(email);
+      toStep2(email);
+    } else {
+      const code = $("rCode").value.replace(/\D/g, "");
+      const pw = $("rPass").value;
+      const r = store.get("mcgi_reset", null);
+      if (code.length !== 6) return err("Enter the 6-digit code from your email.");
+      if (pw.length < 8) return err("Use a new password with at least 8 characters.");
+      if (!r || r.email !== email) return err("Ask for a new code first.");
+      if (Date.now() > r.exp) return err("This code has expired. Tap “Send a new code”.");
+      if (r.tries >= 5) return err("Too many wrong tries. Tap “Send a new code”.");
+      if ((await hashPassword(code, r.salt)) !== r.hash) {
+        r.tries += 1; store.set("mcgi_reset", r);
+        return err("That code isn’t right. " + (5 - r.tries) + " tries left.");
+      }
+      const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+      users[email] = { salt, hash: await hashPassword(pw, salt) };
+      store.set("mcgi_users", users);
+      store.del("mcgi_reset");
+      showReset(false);
+      $("fEmail").value = email; $("fPass").value = "";
+      $("authOk").textContent = "Password changed. Log in with your new password.";
+      $("authOk").hidden = false;
+    }
+  } catch (ex) { err(ex.message); }
+  finally { btn.disabled = false; }
+});
+
+/* Already logged in? Skip this screen. */
+(function () {
+  const session = store.get("mcgi_session", null);
+  if (session && store.get("mcgi_users", {})[session]) location.replace("watch.html");
+})();
+</script>
+</body>
+</html>
